@@ -1,8 +1,8 @@
 # Connecting Windows 11 to the pfSense LAN
 
-**December 24, 2026 · Windows boot and DHCP lease verified**
+**December 24, 2026 · Windows boot, DHCP and local gateway reachability verified**
 
-Windows 11 and the pfSense LAN now share the internal switch `vmbr2`. After a firewall restart, the pfSense console showed the expected LAN address on `vtnet2`. Windows booted and received a DHCP lease from that address. Gateway reachability, DNS resolution and network isolation still need separate tests.
+Windows 11 and the pfSense LAN now share the internal switch `vmbr2`. After a firewall restart, the pfSense console showed the expected LAN address on `vtnet2`. Windows booted and received a DHCP lease from that address. Windows received ping replies from the pfSense LAN address. Internet access, DNS resolution and network isolation remain untested.
 
 ## What changed
 
@@ -42,7 +42,11 @@ The Windows adapter address matched VM 100's configured adapter. The table omits
 | Client address ending in `.101` with a `/24` mask | The client is on the intended LAN and falls inside the planned `.100`–`.200` range. One lease cannot establish both configured pool boundaries. |
 | DHCP server, default gateway and DNS server all ending in `.1` | All three addresses matched the pfSense LAN address. |
 
-The next test is to ping the LAN gateway from Windows. A reply would demonstrate local IP reachability. DNS, web access and internet routing each require their own check.
+## Local connectivity test
+
+The operator ran `ping` from Windows 11 to the pfSense LAN address and reported replies. Both endpoints are on the same /24 network. The request crossed the virtual switch and ended at the firewall itself. The response returned to Windows without using the WAN.
+
+The last pfSense console showed no WAN address. A local ping by IP does not exercise DNS or forwarding to an external network, and it cannot establish whether firewall rules isolate the lab from the home network.
 
 ## Verification checklist
 
@@ -50,7 +54,7 @@ The next test is to ping the LAN gateway from Windows. A reply would demonstrate
 - [x] Confirm LAN and Windows share the same bridge after the firewall reload.
 - [x] Confirm the pfSense LAN address after restart and boot Windows 11.
 - [x] Compare the Windows lease, DHCP server and default gateway in `ipconfig /all` with the pfSense settings.
-- [ ] Verify the gateway is reachable from Windows.
+- [x] Verify the gateway is reachable from Windows using ICMP echo requests.
 - [ ] Confirm the physical uplink and firewall policy before enabling WAN. Test isolation from the home and management networks separately.
 
 The public record omits raw screenshots, device identifiers and MAC addresses.
