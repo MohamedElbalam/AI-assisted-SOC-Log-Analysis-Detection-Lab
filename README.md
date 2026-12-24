@@ -13,7 +13,7 @@
 | Lab | Verified finding |
 | --- | --- |
 | [Proxmox storage recovery](investigation-cases/proxmox-root-storage.md) | Root usage fell from 100% to 46% after installer cleanup. The [Bash check](detections/check-root-usage.sh) passed [eight simulated tests](detections/test-root-usage.sh). |
-| [pfSense LAN mapping](lab-setup/proxmox-network.md) | Reassigned the firewall LAN to the Windows bridge and verified the saved mapping. DHCP and connectivity tests are pending. |
+| [pfSense LAN and Windows DHCP](lab-setup/proxmox-network.md) | Windows 11 booted after a missing driver ISO blocked startup. The DHCP lease matched the pfSense LAN, gateway and DNS settings. |
 
 ## Setup Instructions
 

@@ -1,8 +1,8 @@
 # Connecting Windows 11 to the pfSense LAN
 
-**December 24, 2026 · Interface reassignment verified**
+**December 24, 2026 · Windows boot and DHCP lease verified**
 
-Windows 11 and the pfSense LAN now share the internal switch `vmbr2`. The pfSense console reported a successful configuration reload and listed WAN on `vtnet1` and LAN on `vtnet2`. Neither row showed an IP address. DHCP, gateway reachability and network isolation remain untested.
+Windows 11 and the pfSense LAN now share the internal switch `vmbr2`. After a firewall restart, the pfSense console showed the expected LAN address on `vtnet2`. Windows booted and received a DHCP lease from that address. Gateway reachability, DNS resolution and network isolation still need separate tests.
 
 ## What changed
 
@@ -28,12 +28,28 @@ The diagram shows configured connections. The dotted WAN link is reserved for la
 3. In pfSense console option 1, the operator skipped VLAN creation, assigned WAN to `vtnet1` and LAN to `vtnet2`, and left the optional interface blank. Windows stayed on its original bridge.
 4. The console confirmed the new assignments after reload. OPT1 no longer appeared. No changes to the host management bridge were required.
 
+## Windows startup recovery
+
+Proxmox initially stopped VM 100 from starting because its virtual CD drive referenced a missing VirtIO driver ISO. The `media=cdrom` field in `qm config 100` identified the device as an optical drive. The proposed fix was to eject the missing image while retaining the drive. The subsequent Windows desktop and `ipconfig /all` output confirmed that the VM booted and the VirtIO Ethernet adapter worked.
+
+## DHCP evidence
+
+The Windows adapter address matched VM 100's configured adapter. The table omits device identifiers and uses only the final IPv4 octet within the private lab subnet.
+
+| Windows observation | Interpretation |
+| --- | --- |
+| DHCP enabled, lease obtained and expiry recorded | Windows obtained a dynamic lease. |
+| Client address ending in `.101` with a `/24` mask | The client is on the intended LAN and falls inside the planned `.100`–`.200` range. One lease cannot establish both configured pool boundaries. |
+| DHCP server, default gateway and DNS server all ending in `.1` | All three addresses matched the pfSense LAN address. |
+
+The next test is to ping the LAN gateway from Windows. A reply would demonstrate local IP reachability. DNS, web access and internet routing each require their own check.
+
 ## Verification checklist
 
 - [x] Match all three VM adapters to pfSense interfaces.
 - [x] Confirm LAN and Windows share the same bridge after the firewall reload.
-- [ ] Configure and verify a static LAN address and DHCP scope on a subnet separate from management.
-- [ ] Compare the Windows lease, DHCP server and default gateway in `ipconfig /all` with the pfSense settings.
+- [x] Confirm the pfSense LAN address after restart and boot Windows 11.
+- [x] Compare the Windows lease, DHCP server and default gateway in `ipconfig /all` with the pfSense settings.
 - [ ] Verify the gateway is reachable from Windows.
 - [ ] Confirm the physical uplink and firewall policy before enabling WAN. Test isolation from the home and management networks separately.
 
