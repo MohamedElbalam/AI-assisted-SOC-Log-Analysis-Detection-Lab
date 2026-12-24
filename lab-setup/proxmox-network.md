@@ -2,7 +2,7 @@
 
 **December 24, 2026 · Diagnosis confirmed, connectivity test pending**
 
-Windows 11 and pfSense are both connected to `vmbr2`, but the firewall's **LAN** interface is on `vmbr1`. The distinction matters because a DHCP broadcast from Windows stays on its virtual switch unless another service forwards it. A shared bridge with the wrong firewall interface will not put Windows on the intended LAN.
+Windows 11 shares `vmbr2` with pfSense **OPT1**. The firewall's **LAN** is on `vmbr1`. These bridges are separate virtual switches, so a DHCP broadcast from Windows cannot reach the LAN interface directly.
 
 ## How the mapping was verified
 
@@ -10,6 +10,7 @@ Windows 11 and pfSense are both connected to `vmbr2`, but the firewall's **LAN**
 2. The pfSense console identified WAN as `vtnet0`, LAN as `vtnet1` and OPT1 as `vtnet2`.
 3. In the pfSense shell, the `ether` value from `ifconfig vtnet1` matched the MAC address of Proxmox `net1`. This confirmed the LAN mapping independently of the interface numbers.
 4. At inspection, `vtnet1` reported `no carrier`, a link-local IPv6 address and no IPv4 address. A disconnected virtual adapter could explain the link state. The output alone cannot identify the cause.
+5. The `ether` value from `ifconfig vtnet2` matched VM 108 `net2`. The console assigns `vtnet2` to OPT1. The virtual link showed `status: active`, but the flags lacked `UP` and no IPv4 address was shown. Link detection alone does not prove the interface can serve clients.
 
 ## Observed connections
 
@@ -17,13 +18,14 @@ Windows 11 and pfSense are both connected to `vmbr2`, but the firewall's **LAN**
 | --- | --- | --- | --- |
 | `vmbr0` | `eno1` | Host management and VM 108 `net0` | The firewall adapter was marked disconnected at inventory. Host management uses this bridge. |
 | `vmbr1` | `eno2` | VM 108 `net1` | Confirmed pfSense LAN on `vtnet1`. No carrier at inspection. |
-| `vmbr2` | None | VM 108 `net2` and VM 100 `net0` | Internal bridge for the Windows lab. The guest role of `net2` still needs a MAC match. |
+| `vmbr2` | None | VM 108 `net2` and VM 100 `net0` | Confirmed pfSense OPT1 on `vtnet2`. Windows shares the same internal bridge. |
 
 ```mermaid
 flowchart TD
     L["pfSense LAN · vtnet1"] --- A["VM 108 · net1"]
     A --- B["vmbr1 · physical port eno2"]
-    U["VM 108 · net2 · guest role pending"] --- C["vmbr2 · internal switch"]
+    O["pfSense OPT1 · vtnet2"] --- U["VM 108 · net2"]
+    U --- C["vmbr2 · internal switch"]
     C --- W["Windows 11 · VM 100"]
 ```
 
@@ -32,7 +34,8 @@ The diagram shows bridge membership at inspection. A line does not establish tha
 ## What would demonstrate a working lab LAN?
 
 - [x] Match the pfSense LAN interface to its Proxmox adapter and bridge.
-- [ ] Match `vtnet2` and `vtnet0` to the remaining adapters before changing assignments.
+- [x] Confirm which firewall interface shares the Windows bridge.
+- [ ] Check the WAN adapter using `ifconfig vtnet0` before changing assignments.
 - [ ] Keep external adapters disconnected while establishing the internal LAN. Preserve host management access.
 - [ ] Confirm the intended LAN uses `vmbr2` and a subnet distinct from management. Verify its gateway address and DHCP scope.
 - [ ] On Windows, use `ipconfig /all` to compare the lease, DHCP server and default gateway with pfSense. Test gateway reachability.
