@@ -1,55 +1,42 @@
-# Why Windows and the pfSense LAN are on different bridges
+# Connecting Windows 11 to the pfSense LAN
 
-**December 24, 2026 · Diagnosis confirmed, connectivity test pending**
+**December 24, 2026 · Interface reassignment verified**
 
-Windows 11 shares `vmbr2` with pfSense **OPT1**. The firewall's **LAN** is on `vmbr1`. These bridges are separate virtual switches, so a DHCP broadcast from Windows cannot reach the LAN interface directly.
+Windows 11 and the pfSense LAN now share the internal switch `vmbr2`. The pfSense console reported a successful configuration reload and listed WAN on `vtnet1` and LAN on `vtnet2`. Neither row showed an IP address. DHCP, gateway reachability and network isolation remain untested.
 
-## How the mapping was verified
+## What changed
 
-1. In Proxmox, `qm config 100` showed that the Windows adapter uses `vmbr2`. The network entries in `qm config 108` placed firewall adapter `net1` on `vmbr1` and `net2` on `vmbr2`.
-2. The pfSense console identified WAN as `vtnet0`, LAN as `vtnet1` and OPT1 as `vtnet2`.
-3. In the pfSense shell, the `ether` value from `ifconfig vtnet1` matched the MAC address of Proxmox `net1`. This confirmed the LAN mapping independently of the interface numbers.
-4. At inspection, `vtnet1` reported `no carrier`, a link-local IPv6 address and no IPv4 address. A disconnected virtual adapter could explain the link state. The output alone cannot identify the cause.
-5. The `ether` value from `ifconfig vtnet2` matched VM 108 `net2`. The console assigns `vtnet2` to OPT1. The virtual link showed `status: active`, but the flags lacked `UP` and no IPv4 address was shown. Link detection alone does not prove the interface can serve clients.
-6. The `ether` value from `ifconfig vtnet0` matched VM 108 `net0` on the management bridge. WAN showed `no carrier`, a link-local IPv6 address and no IPv4 address. This is consistent with the VM adapter’s disconnected setting. It says nothing about the host management link.
-
-## Observed connections
-
-| Proxmox bridge | Physical port | Connected adapters | Finding |
-| --- | --- | --- | --- |
-| `vmbr0` | `eno1` | Host management and VM 108 `net0` | Confirmed pfSense WAN on `vtnet0`. The VM adapter was disconnected at inventory and showed no carrier at inspection. |
-| `vmbr1` | `eno2` | VM 108 `net1` | Confirmed pfSense LAN on `vtnet1`. No carrier at inspection. |
-| `vmbr2` | None | VM 108 `net2` and VM 100 `net0` | Confirmed pfSense OPT1 on `vtnet2`. Windows shares the same internal bridge. |
+| Bridge | Physical port | Firewall adapter | Before | After |
+| --- | --- | --- | --- | --- |
+| `vmbr0` | `eno1` | `net0` / `vtnet0` | WAN | Unassigned in pfSense. Proxmox keeps its management bridge. |
+| `vmbr1` | `eno2` | `net1` / `vtnet1` | LAN | WAN. Upstream connectivity unverified. |
+| `vmbr2` | None | `net2` / `vtnet2` | OPT1 | LAN, sharing the bridge with Windows 11 (VM 100). |
 
 ```mermaid
 flowchart TD
-    X["pfSense WAN · vtnet0"] --- Y["VM 108 · net0"]
-    Y -.- Z["vmbr0 · host management · eno1"]
-    L["pfSense LAN · vtnet1"] --- A["VM 108 · net1"]
-    A --- B["vmbr1 · physical port eno2"]
-    O["pfSense OPT1 · vtnet2"] --- U["VM 108 · net2"]
-    U --- C["vmbr2 · internal switch"]
-    C --- W["Windows 11 · VM 100"]
+    M["eno1"] --- A["vmbr0"] --- H["Proxmox management"]
+    P["eno2"] --- B["vmbr1"] -.- F["pfSense WAN · vtnet1"]
+    L["pfSense LAN · vtnet2"] --- C["vmbr2 · internal switch"] --- W["Windows 11 · VM 100"]
 ```
 
-The dotted line marks the firewall adapter explicitly disconnected in the Proxmox inventory. All links show configuration only. Traffic tests are pending.
+The diagram shows configured connections. The dotted WAN link is reserved for later upstream testing.
 
-## Proposed change · pending
+## Diagnosis and change
 
-Keep Proxmox management on `vmbr0`. Leave the firewall’s `net0` disconnected and unassigned. Assign WAN to `vtnet1` on `vmbr1` with its uplink disconnected during configuration. Assign LAN to `vtnet2` on `vmbr2`, where Windows is already connected. This design requires no changes to the host bridges. Check for existing OPT1 settings before retiring that role. Verify the destination of `eno2` and the firewall policy before reconnecting WAN.
+1. Windows was on `vmbr2`, while the original pfSense LAN was on `vmbr1`. A DHCP broadcast from Windows would stay on its own virtual switch unless relayed.
+2. The network entries from `qm config 100` and `qm config 108` showed the Proxmox bridge assignments. Matching the `ether` values from `ifconfig vtnet0`, `ifconfig vtnet1` and `ifconfig vtnet2` to VM 108’s adapters established the guest mapping.
+3. In pfSense console option 1, the operator skipped VLAN creation, assigned WAN to `vtnet1` and LAN to `vtnet2`, and left the optional interface blank. Windows stayed on its original bridge.
+4. The console confirmed the new assignments after reload. OPT1 no longer appeared. No changes to the host management bridge were required.
 
-## What would demonstrate a working lab LAN?
+## Verification checklist
 
-- [x] Match the pfSense LAN interface to its Proxmox adapter and bridge.
-- [x] Confirm which firewall interface shares the Windows bridge.
-- [x] Verify WAN and distinguish the disconnected VM adapter from host management.
-- [ ] Keep external adapters disconnected while establishing the internal LAN. Preserve host management access.
-- [ ] Confirm the intended LAN uses `vmbr2` and a subnet distinct from management. Verify its gateway address and DHCP scope.
-- [ ] On Windows, use `ipconfig /all` to compare the lease, DHCP server and default gateway with pfSense. Test gateway reachability.
-- [ ] Verify firewall rules and test isolation from the management network before enabling access from other lab clients.
+- [x] Match all three VM adapters to pfSense interfaces.
+- [x] Confirm LAN and Windows share the same bridge after the firewall reload.
+- [ ] Configure and verify a static LAN address and DHCP scope on a subnet separate from management.
+- [ ] Compare the Windows lease, DHCP server and default gateway in `ipconfig /all` with the pfSense settings.
+- [ ] Verify the gateway is reachable from Windows.
+- [ ] Confirm the physical uplink and firewall policy before enabling WAN. Test isolation from the home and management networks separately.
 
-## Evidence handling
+The public record omits raw screenshots, device identifiers and MAC addresses.
 
-This record summarizes the Proxmox inventory, host bridge configuration, pfSense console and interface output. Raw screenshots, MAC addresses and device identifiers are omitted.
-
-[Netgate interface assignment guide](https://docs.netgate.com/pfsense/en/latest/install/assign-interfaces.html)
+[Netgate interface assignment guide](https://docs.netgate.com/pfsense/en/latest/install/assign-interfaces.html) · [pfSense console menu](https://docs.netgate.com/pfsense/en/latest/config/console-menu.html)

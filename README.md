@@ -13,7 +13,7 @@
 | Lab | Verified finding |
 | --- | --- |
 | [Proxmox storage recovery](investigation-cases/proxmox-root-storage.md) | Root usage fell from 100% to 46% after installer cleanup. The [Bash check](detections/check-root-usage.sh) passed [eight simulated tests](detections/test-root-usage.sh). |
-| [pfSense LAN mapping](lab-setup/proxmox-network.md) | Matching adapter addresses showed that Windows and the firewall LAN were on different virtual switches. Connectivity testing is pending. |
+| [pfSense LAN mapping](lab-setup/proxmox-network.md) | Reassigned the firewall LAN to the Windows bridge and verified the saved mapping. DHCP and connectivity tests are pending. |
 
 ## Setup Instructions
 
